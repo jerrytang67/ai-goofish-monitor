@@ -1,0 +1,14 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      network: host
+      args:
+        RUNTIME_IMAGE: ghcr.nju.edu.cn/usagi-org/ai-goofish-base:latest
+        NPM_REGISTRY: https://registry.npmmirror.com
+    image: ai-goofish-monitor:local
+    pull_policy: never
+    init: false
+    ports: !override
+      - "127.0.0.1:8000:8000"

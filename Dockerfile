@@ -1,26 +1,20 @@
+# Build args allow using regional mirrors for base images / package registries.
+ARG NODE_IMAGE=node:22-alpine
+ARG RUNTIME_IMAGE=ghcr.io/usagi-org/ai-goofish-base:latest
+
 # Stage 1: Build the Vue application
-FROM node:22-alpine AS frontend-builder
+FROM ${NODE_IMAGE} AS frontend-builder
 WORKDIR /web-ui
+ARG NPM_REGISTRY=https://registry.npmjs.org
 COPY web-ui/package*.json ./
-RUN npm ci
+RUN npm ci --registry=${NPM_REGISTRY}
 COPY web-ui/ .
 RUN npm run build
 
-# Stage 2: Build the python environment with dependencies
-FROM python:3.11-slim-bookworm AS builder
-
-# 设置环境变量以防止交互式提示
-ENV DEBIAN_FRONTEND=noninteractive \
-    VIRTUAL_ENV=/opt/venv \
-    PATH="/opt/venv/bin:$PATH"
-
-# 创建虚拟环境并安装 Python 运行时依赖
-RUN python3 -m venv $VIRTUAL_ENV
-COPY requirements-runtime.txt .
-RUN pip install --no-cache-dir -i https://pypi.tuna.tsinghua.edu.cn/simple -r requirements-runtime.txt
-
-# Stage 3: Create the final, lean image
-FROM python:3.11-slim-bookworm
+# Stage 2: Final runtime image
+# RUNTIME_IMAGE provides Python deps, system libraries and Playwright Chromium
+# (built from Dockerfile.base, same as Dockerfile.release).
+FROM ${RUNTIME_IMAGE}
 
 WORKDIR /app
 ENV DEBIAN_FRONTEND=noninteractive \
@@ -30,17 +24,6 @@ ENV DEBIAN_FRONTEND=noninteractive \
     RUNNING_IN_DOCKER=true \
     PLAYWRIGHT_BROWSERS_PATH=/ms-playwright \
     TZ=Asia/Shanghai
-
-COPY --from=builder ${VIRTUAL_ENV} ${VIRTUAL_ENV}
-
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends \
-        tzdata \
-        tini \
-        libzbar0 \
-    && playwright install --with-deps --no-shell chromium \
-    && apt-get clean \
-    && rm -rf /var/lib/apt/lists/*
 
 COPY --from=frontend-builder /dist /app/dist
 
